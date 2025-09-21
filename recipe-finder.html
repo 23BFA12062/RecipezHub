@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Interactive Recipe Finder</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f9f9f9;
+    }
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+    #search-section, #favorites-section {
+      margin: 20px auto;
+      max-width: 700px;
+      padding: 15px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0px 2px 6px rgba(0,0,0,0.1);
+    }
+    input, button {
+      padding: 10px;
+      margin: 5px;
+    }
+    .ingredient-list {
+      display: flex;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .ingredient-chip {
+      background: #ffb347;
+      color: #333;
+      padding: 6px 10px;
+      border-radius: 20px;
+      margin: 5px;
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+    }
+    .ingredient-chip button {
+      background: none;
+      border: none;
+      color: red;
+      margin-left: 5px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .recipe {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 15px 0;
+      background: #fff;
+    }
+    .recipe img {
+      max-width: 100%;
+      border-radius: 8px;
+    }
+    .instructions {
+      margin-top: 10px;
+      padding-left: 20px;
+    }
+    .fav-btn {
+      background: #ff6f61;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      cursor: pointer;
+      border-radius: 5px;
+      margin-top: 10px;
+    }
+    .fav-btn:hover {
+      background: #e65a50;
+    }
+    .ingredients-list {
+      margin-top: 8px;
+      font-size: 14px;
+    }
+    .used { color: green; }
+    .missed { color: red; }
+  </style>
+</head>
+<body>
+
+  <h1>🍲 Interactive Recipe Finder</h1>
+
+  <div id="search-section">
+    <h2>What ingredients do you have?</h2>
+    <input type="text" id="ingredientInput" placeholder="Enter an ingredient (e.g. chicken)">
+    <button onclick="addIngredient()">Add</button>
+    <div class="ingredient-list" id="ingredientList"></div>
+    <button onclick="searchRecipes()">🔍 Find Recipes</button>
+    <div id="results"></div>
+  </div>
+
+  <div id="favorites-section">
+    <h2>⭐ Favorite Recipes</h2>
+    <div id="favorites"></div>
+  </div>
+
+  <script>
+    const API_KEY = "0877ad61755449d5bda4889afa7abbf5"; // <-- Replace with your Spoonacular API Key
+    const BASE_URL = "https://api.spoonacular.com/recipes";
+
+    let ingredients = [];
+
+    function addIngredient() {
+      const input = document.getElementById("ingredientInput");
+      const ingredient = input.value.trim();
+
+      if (ingredient && !ingredients.includes(ingredient.toLowerCase())) {
+        ingredients.push(ingredient.toLowerCase());
+        input.value = "";
+        renderIngredients();
+      }
+    }
+
+    function removeIngredient(ingredient) {
+      ingredients = ingredients.filter(i => i !== ingredient);
+      renderIngredients();
+    }
+
+    function renderIngredients() {
+      const ingredientList = document.getElementById("ingredientList");
+      ingredientList.innerHTML = "";
+      ingredients.forEach(ing => {
+        const chip = document.createElement("div");
+        chip.classList.add("ingredient-chip");
+        chip.innerHTML = `${ing} <button onclick="removeIngredient('${ing}')">x</button>`;
+        ingredientList.appendChild(chip);
+      });
+    }
+
+    async function searchRecipes() {
+      const resultsDiv = document.getElementById("results");
+      if (ingredients.length === 0) {
+        resultsDiv.innerHTML = "<p style='color:red'>Please add at least one ingredient.</p>";
+        return;
+      }
+      resultsDiv.innerHTML = "<p>Loading recipes...</p>";
+
+      try {
+        const res = await fetch(`${BASE_URL}/findByIngredients?ingredients=${ingredients.join(",")}&number=5&ranking=1&ignorePantry=true&apiKey=${API_KEY}`);
+        const recipes = await res.json();
+
+        resultsDiv.innerHTML = "";
+        for (let recipe of recipes) {
+          displayRecipe(recipe);
+        }
+      } catch (err) {
+        resultsDiv.innerHTML = "<p style='color:red'>Error fetching recipes. Check API key or request limit.</p>";
+      }
+    }
+
+    async function displayRecipe(recipe) {
+      const resultsDiv = document.getElementById("results");
+
+      try {
+        const res = await fetch(`${BASE_URL}/${recipe.id}/information?includeNutrition=false&apiKey=${API_KEY}`);
+        const data = await res.json();
+
+        const recipeDiv = document.createElement("div");
+        recipeDiv.classList.add("recipe");
+
+        const usedIngredients = recipe.usedIngredients.map(i => `<span class="used">${i.original}</span>`).join(", ");
+        const missedIngredients = recipe.missedIngredients.map(i => `<span class="missed">${i.original}</span>`).join(", ");
+
+        recipeDiv.innerHTML = `
+          <h3>${data.title}</h3>
+          <img src="${data.image}" alt="${data.title}">
+          <p><strong>Ready in:</strong> ${data.readyInMinutes} minutes</p>
+          <p class="ingredients-list">
+            <strong>Used Ingredients:</strong> ${usedIngredients || "None"}<br>
+            <strong>Missing Ingredients:</strong> ${missedIngredients || "None"}
+          </p>
+          <h4>Instructions:</h4>
+          <ol class="instructions">
+            ${data.analyzedInstructions.length > 0 
+              ? data.analyzedInstructions[0].steps.map(step => `<li>${step.step}</li>`).join("") 
+              : "<li>No instructions available.</li>"}
+          </ol>
+          <button class="fav-btn" onclick="saveFavorite('${data.id}', '${data.title}', '${data.image}')">Save to Favorites</button>
+        `;
+
+        resultsDiv.appendChild(recipeDiv);
+      } catch (err) {
+        console.error("Error loading recipe details:", err);
+      }
+    }
+
+    function saveFavorite(id, title, image) {
+      let favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+      if (!favorites.find(r => r.id === id)) {
+        favorites.push({ id, title, image });
+        localStorage.setItem("favorites", JSON.stringify(favorites));
+        loadFavorites();
+      }
+    }
+
+    function loadFavorites() {
+      const favoritesDiv = document.getElementById("favorites");
+      const favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+
+      favoritesDiv.innerHTML = "";
+      for (let fav of favorites) {
+        const favDiv = document.createElement("div");
+        favDiv.classList.add("recipe");
+        favDiv.innerHTML = `
+          <h4>${fav.title}</h4>
+          <img src="${fav.image}" alt="${fav.title}">
+        `;
+        favoritesDiv.appendChild(favDiv);
+      }
+    }
+
+    window.onload = loadFavorites;
+  </script>
+
+</body>
+</html>
